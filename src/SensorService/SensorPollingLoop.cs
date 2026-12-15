@@ -74,6 +74,7 @@ namespace SensorService
                     $"\"readingType\":\"{match.ReadingType}\"," +
                     (selected.Min.HasValue ? $"\"min\":{selected.Min.Value.ToString(CultureInfo.InvariantCulture)}," : "") +
                     (selected.Max.HasValue ? $"\"max\":{selected.Max.Value.ToString(CultureInfo.InvariantCulture)}," : "") +
+                    (selected.Decimals.HasValue ? $"\"decimals\":{selected.Decimals.Value}," : "") +
                     $"\"isStale\":false}}");
             }
 
@@ -150,10 +151,12 @@ namespace SensorService
                 string readingType = ExtractJsonString(obj, "readingType");
                 double? min = ExtractJsonNumberOrNull(obj, "min");
                 double? max = ExtractJsonNumberOrNull(obj, "max");
+                double? decimalsValue = ExtractJsonNumberOrNull(obj, "decimals");
+                int? decimals = decimalsValue.HasValue ? (int?)Math.Round(decimalsValue.Value) : null;
 
                 if (!string.IsNullOrEmpty(alias) && !string.IsNullOrEmpty(labelOrig))
                 {
-                    result.Add(new SelectedSensorEntry { Alias = alias, LabelOrig = labelOrig, DeviceName = deviceName ?? "", ReadingType = readingType ?? "", Min = min, Max = max });
+                    result.Add(new SelectedSensorEntry { Alias = alias, LabelOrig = labelOrig, DeviceName = deviceName ?? "", ReadingType = readingType ?? "", Min = min, Max = max, Decimals = decimals });
                 }
 
                 pos = objEnd + 1;
@@ -212,5 +215,6 @@ namespace SensorService
         public string ReadingType { get; set; } = string.Empty;
         public double? Min { get; set; }
         public double? Max { get; set; }
+        public int? Decimals { get; set; }
     }
 }

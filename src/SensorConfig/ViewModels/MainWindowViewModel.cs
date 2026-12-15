@@ -21,6 +21,8 @@ namespace SensorConfig.ViewModels
         private bool _isAvailable;
         private ObservableCollection<LibreSensorReading> _filteredSensors = new();
         private System.Timers.Timer? _refreshTimer;
+        private LocalizationSettings _localization = new();
+        private string _localizationPreview = string.Empty;
 
         public MainWindowViewModel()
         {
@@ -29,9 +31,56 @@ namespace SensorConfig.ViewModels
             AddMappingCommand = new RelayCommand(AddMapping, () => SelectedAvailableSensor != null && !string.IsNullOrWhiteSpace(AliasInput));
             RemoveMappingCommand = new RelayCommand(RemoveMapping, () => SelectedMapping != null);
 
+            CultureOptions = new ObservableCollection<string> { "de-DE", "en-US", "en-GB", "fr-FR", "es-ES", "it-IT", "nl-NL", "pl-PL", "System" };
+            TimeFormatOptions = new ObservableCollection<string> { "HH:mm", "HH:mm:ss", "H:mm", "hh:mm tt" };
+            DayFormatOptions = new ObservableCollection<string> { "ddd", "dddd" };
+            DateFormatOptions = new ObservableCollection<string> { "dd.MM.yyyy", "dddd, d. MMMM yyyy", "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy" };
+
             LoadConfig();
+            LoadLocalization();
             Refresh();
             StartAutoRefresh();
+        }
+
+        public ObservableCollection<string> CultureOptions { get; }
+        public ObservableCollection<string> TimeFormatOptions { get; }
+        public ObservableCollection<string> DayFormatOptions { get; }
+        public ObservableCollection<string> DateFormatOptions { get; }
+
+        public bool LocalizationEnabled
+        {
+            get => _localization.Enabled;
+            set { _localization.Enabled = value; OnPropertyChanged(); UpdateLocalizationPreview(); }
+        }
+
+        public string LocalizationCulture
+        {
+            get => _localization.Culture;
+            set { _localization.Culture = value; OnPropertyChanged(); UpdateLocalizationPreview(); }
+        }
+
+        public string LocalizationTimeFormat
+        {
+            get => _localization.TimeFormat;
+            set { _localization.TimeFormat = value; OnPropertyChanged(); UpdateLocalizationPreview(); }
+        }
+
+        public string LocalizationDayFormat
+        {
+            get => _localization.DayFormat;
+            set { _localization.DayFormat = value; OnPropertyChanged(); UpdateLocalizationPreview(); }
+        }
+
+        public string LocalizationDateFormat
+        {
+            get => _localization.DateFormat;
+            set { _localization.DateFormat = value; OnPropertyChanged(); UpdateLocalizationPreview(); }
+        }
+
+        public string LocalizationPreview
+        {
+            get => _localizationPreview;
+            set { _localizationPreview = value; OnPropertyChanged(); }
         }
 
         public ObservableCollection<LibreSensorReading> AvailableSensors
@@ -282,13 +331,31 @@ namespace SensorConfig.ViewModels
             ((RelayCommand)SaveCommand).RaiseCanExecuteChanged();
         }
 
+        private void LoadLocalization()
+        {
+            _localization = LocalizationSettings.Load(LocalizationSettings.DefaultConfigPath);
+            OnPropertyChanged(nameof(LocalizationEnabled));
+            OnPropertyChanged(nameof(LocalizationCulture));
+            OnPropertyChanged(nameof(LocalizationTimeFormat));
+            OnPropertyChanged(nameof(LocalizationDayFormat));
+            OnPropertyChanged(nameof(LocalizationDateFormat));
+            UpdateLocalizationPreview();
+        }
+
+        private void UpdateLocalizationPreview()
+        {
+            LocalizationPreview = _localization.GetPreview();
+        }
+
         private void Save()
         {
             try
             {
                 string path = SensorMappingConfig.DefaultConfigPath;
                 SensorMappingConfig.Save(SelectedSensors, path);
-                StatusMessage = $"Saved {SelectedSensors.Count} mapping(s) to {path}";
+                string locPath = LocalizationSettings.DefaultConfigPath;
+                _localization.Save(locPath);
+                StatusMessage = $"Saved {SelectedSensors.Count} mapping(s) to {path} and localization to {locPath}";
             }
             catch (Exception ex)
             {

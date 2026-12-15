@@ -230,28 +230,18 @@ namespace PatchModule
         /// called whenever the user selects a sensor in the Theme Editor).</summary>
         public IReadOnlyDictionary<string, string> DisplayNameByDataName => _displayNameByDataName;
 
-        public bool UpdateSensorValue(string alias, double value, string unit = "")
+        public bool UpdateSensorValue(string alias, double value, string unit = "", int? decimals = null)
         {
             if (!IsInitialized) return false;
             if (!_sensorObjects.TryGetValue(alias, out var obj)) return false;
 
             try
             {
-                // Rate (double, 0.0-1.0) drives progress-bar/gauge fill only.
-                // It is set by AcceptListPatcher.PushLiveValueIfOurSensor using
-                // the user-configured min/max range — do NOT overwrite it here
-                // with the raw sensor value (e.g. 25.0 for 25%), which would
-                // cause bar overflow (width * 25.0 instead of width * 0.25).
-                // The actual displayed text comes from the string Value below.
-
-
                 // Value (string) is what widgets actually render as text.
                 // Use the real property setter (not a backing field) so
                 // M_Data's internal DataQueue/ValueWithUnit refresh logic
                 // runs exactly like it does for built-in sensors.
-                string formatted = value.ToString("0.##", CultureInfo.InvariantCulture);
-                if (!string.IsNullOrEmpty(unit))
-                    formatted += " " + unit;
+                string formatted = FormatNumber(value, decimals, unit);
                 _valueStringProp?.SetValue(obj, formatted);
 
                 return true;
@@ -261,6 +251,44 @@ namespace PatchModule
                 Console.WriteLine($"[TurzxSensorBridge] Error updating value for '{alias}': {ex.Message}");
                 return false;
             }
+        }
+
+        /// <summary>Updates the displayed text of a virtual/text-only sensor (e.g. locale clock).</summary>
+        public bool UpdateSensorTextValue(string alias, string text)
+        {
+            if (!IsInitialized) return false;
+            if (!_sensorObjects.TryGetValue(alias, out var obj)) return false;
+
+            try
+            {
+                _valueStringProp?.SetValue(obj, text ?? string.Empty);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[TurzxSensorBridge] Error updating text value for '{alias}': {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Formats a numeric sensor value for TURZX widgets. Optional per-sensor
+        /// decimals allow wide displays (e.g. the water temperature hero value)
+        /// to stay compact. Degree and percent signs are attached without a gap
+        /// to match TURZX's built-in CPU/GPU temperature style.
+        /// </summary>
+        public static string FormatNumber(double value, int? decimals, string unit)
+        {
+            int digits = decimals.HasValue ? Math.Max(0, Math.Min(6, decimals.Value)) : -1;
+            string number = digits >= 0
+                ? value.ToString("F" + digits, CultureInfo.InvariantCulture)
+                : value.ToString("0.##", CultureInfo.InvariantCulture);
+
+            if (string.IsNullOrEmpty(unit))
+                return number;
+            if (unit == "°" || unit == "%")
+                return number + unit;
+            return number + " " + unit;
         }
 
         private PropertyInfo? FindValueProperty()

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -117,6 +118,26 @@ namespace PatchModule
             catch (Exception ex)
             {
                 InitializationError = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>Number of live monitors currently known to TURZX (0 while TURZX is still starting up).</summary>
+        public bool HasActiveMonitor
+        {
+            get
+            {
+                try
+                {
+                    if (_monitorListProp == null) return false;
+                    var list = _monitorListProp.GetValue(null) as IEnumerable;
+                    if (list == null) return false;
+                    foreach (var item in list)
+                    {
+                        if (item != null) return true;
+                    }
+                }
+                catch { }
                 return false;
             }
         }
@@ -640,7 +661,7 @@ namespace PatchModule
                         if (range > 0)
                         {
                             string numStr = new string(formattedValue.TakeWhile(c => char.IsDigit(c) || c == '.' || c == '-').ToArray());
-                            if (double.TryParse(numStr, out double sensorValue))
+                            if (double.TryParse(numStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double sensorValue))
                             {
                                 double rate = (sensorValue - min.Value) / range;
                                 rate = Math.Max(0.0, Math.Min(1.0, rate));
