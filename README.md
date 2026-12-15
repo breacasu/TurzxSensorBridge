@@ -17,6 +17,9 @@ Since the TurzxPatcher development had gone smoothly and decompilation provided 
 - **Configurable min/max per sensor**: Controls the fill range of bar and gauge widgets. `Rate = (value - min) / (max - min)`, clamped to 0–100%
 - **Auto-default for percent sensors**: Sensors with `%` unit and no configured min/max automatically use 0–100
 - **SensorConfig GUI**: Select sensors, assign aliases, set min/max — all through a graphical interface
+- **Configurable localization**: Virtual time, day, and date sensors (`Locale Time`, `Locale Day`, `Locale Date`) with configurable culture and formats, configured in SensorConfig (`localization.json`) and applied live
+- **Optional decimal places per sensor**: Per-sensor `Decimals` setting for compact values (e.g. one decimal for water temperature)
+- **Derived sensors**: `Loop Delta T`, `CPU Delta Water`, `GPU Delta Water`, and `Captured Power` (sum of available CPU, GPU, and D5 Next pump/fan power readings)
 - **Units in TURZX style**: ° (temperature), R (RPM), W (power), V (voltage), % (load), L/h (flow)
 - **Automatic start and stop**: SensorService starts with TURZX and is terminated when TURZX exits
 
@@ -53,6 +56,11 @@ Download `TurzxPatcherSetup-*.exe` from the [releases page](https://github.com/b
 6. **Save Configuration**: Saves to `%APPDATA%\TurzxSensorBridge\selected_sensors.json`.
 7. Launch TURZX via TurzxPatcher — the sensors appear in the theme editor under "Data Source".
 
+### Localization and decimal places
+
+- **Localization** section in SensorConfig: choose culture (default `de-DE`), time format, day format (`ddd` short / `dddd` long), and date format for the virtual `Locale Time`, `Locale Day`, and `Locale Date` sensors. Settings are written to `%APPDATA%\TurzxSensorBridge\localization.json` and picked up live by PatchModule.
+- **Decimals** field below the active mappings: optional decimal places per numeric sensor; leave empty for up to two decimals.
+
 ### When do you need min/max?
 
 Only for bar and gauge widgets (Status Bar, Arch Bar, Dynamic Bar). Without min/max:
@@ -76,7 +84,13 @@ With min/max, e.g. water temperature 20–42°C at a current value of 28°C:
 
 ## Version History
 
-### v2.4.0 (current)
+### v2.5.0 (current)
+- **Localized clock sensors**: Configurable `Locale Time`, `Locale Day`, and `Locale Date` sensors (culture and formats in SensorConfig, live-reloaded via `localization.json`)
+- **Derived sensors**: `Loop Delta T`, `CPU Delta Water`, `GPU Delta Water`, and `Captured Power` (sum of available CPU, GPU, and D5 Next pump/fan power readings)
+- **Per-sensor decimal places**: Optional `Decimals` field controls value formatting (e.g. one decimal for water temperature)
+- **Updated application icons** with transparent corners
+
+### v2.4.0
 - Installer now includes display type selection (Lian Li 8.8" A088 vs natively supported display) — no CLI commands needed
 - Desktop shortcut and autostart automatically use `--no-a088` flag when natively supported display is selected
 - Documented `--no-a088` flag for manual installation

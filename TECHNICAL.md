@@ -53,6 +53,7 @@ TurzxSensorBridge has a hard runtime dependency on [TurzxPatcher](https://github
 - **Purpose:** Reads sensors via `LibreHwAccess` and pushes matched, configured sensors as JSON over a named pipe once per second.
 - **Pipe Name:** `TurzxSensorBridge` (unidirectional, `PipeDirection.Out`)
 - **Config file:** `%APPDATA%\TurzxSensorBridge\selected_sensors.json`
+- Optional per-sensor `decimals` values are forwarded in the pipe JSON for formatting.
 
 ### 4. PatchModule (TURZX Plugin)
 - **Location:** `src/PatchModule/`
@@ -63,10 +64,12 @@ TurzxSensorBridge has a hard runtime dependency on [TurzxPatcher](https://github
   - `DataSourceInjector` - creates `M_Data` objects for each configured sensor via the real constructor (not `FormatterServices.GetUninitializedObject`, so internal fields like `DataQueue` are properly initialized) and adds them to TURZX's static `ObservableCollection<M_Data>`. Uses XPath-safe sanitized DataNames to prevent XPathExceptions.
   - `AcceptListPatcher` - patches each widget's (`GraphItem`) hardcoded `AcceptDataList` whitelist, directly fixes up `DataSourceBox.Items`, restores `DisplayName` after TURZX's translation lookup wipes it, pushes live values into each rendered widget's `m_data.Value` every 500ms, and computes `m_data.Rate` from configured min/max.
   - `PipeClient` - connects to `SensorService` and receives the pushed JSON sensor data.
+  - `SensorBridgePatch.InitializeLocalization()` / `OnLocaleTick()` - loads `%APPDATA%\TurzxSensorBridge\localization.json` (watched live via `FileSystemWatcher`), waits until TURZX has an active monitor, then injects the virtual text sensors `Locale Time`, `Locale Day`, and `Locale Date` (`Sensor_Locale_Time`, `Sensor_Locale_Day`, `Sensor_Locale_Date`) and pushes their current strings every 500 ms.
+  - `SensorBridgePatch.AppendDerivedSensors()` - derives additional sensors locally from each received sensor snapshot: `Loop Delta T` (Mo-Ra Inlet/Outlet, fallback Highflow Water Temp minus D5 Next Water Temp), `CPU Delta Water` (CPU Temp minus water temperature, 0-45 K), `GPU Delta Water` (GPU Hotspot minus water temperature, 0-35 K), and `Captured Power` (sum of `5950X Package W`, `GPU Package W`, `D5 Next Pump Power`, and `D5 Next Fan Power`, 0-500 W).
 
 ### 5. SensorConfig (WPF Configuration UI)
 - **Location:** `src/SensorConfig/`
-- **Purpose:** Graphical user interface for configuring which sensors appear in TURZX, assigning aliases, and setting min/max values. Reads all available sensors via LibreHardwareMonitor (same library as SensorService, so names always match).
+- **Purpose:** Graphical user interface for configuring which sensors appear in TURZX, assigning aliases, and setting min/max values. Reads all available sensors via LibreHardwareMonitor (same library as SensorService, so names always match). Includes an optional `Decimals` field per sensor and a **Localization (Time / Day / Date)** section for `localization.json`.
 
 ## Timing
 
@@ -101,7 +104,8 @@ Rate is set exclusively by AcceptListPatcher, NOT by DataSourceInjector.UpdateSe
       "deviceName": "D5Next",
       "readingType": "Temperature",
       "min": 20,
-      "max": 45
+      "max": 45,
+      "decimals": 1
     }
   ]
 }
@@ -111,6 +115,22 @@ Rate is set exclusively by AcceptListPatcher, NOT by DataSourceInjector.UpdateSe
 - `labelOrig`, `deviceName`, `readingType`: Must match a sensor reported by LibreHardwareMonitor exactly.
 - `readingType` is required when a device exposes multiple sensors with identical labels under different reading types.
 - `min`, `max` (optional, nullable): Range for bar/gauge fill calculation. Auto-defaults to 0–100 for `%` unit sensors.
+- `decimals` (optional, nullable integer): Number of decimal places for formatted values; when omitted, values use up to two decimals. Degree and percent units are appended without a space.
+
+`%APPDATA%\TurzxSensorBridge\localization.json`:
+```json
+{
+  "enabled": true,
+  "culture": "de-DE",
+  "timeFormat": "HH:mm",
+  "dayFormat": "ddd",
+  "dateFormat": "dd.MM.yyyy"
+}
+```
+- `enabled`: Enables the virtual `Locale Time`, `Locale Day`, and `Locale Date` sensors.
+- `culture`: .NET culture name (default `de-DE`); `System` uses the current culture.
+- `timeFormat`, `dayFormat`, `dateFormat`: .NET date/time format strings. `ddd` gives short day names (`Mo`, `Di`, ...), `dddd` long names (`Montag`, ...).
+- The file is reloaded automatically while TURZX is running.
 
 ## IPC Protocol (Named Pipe)
 
@@ -132,13 +152,14 @@ Rate is set exclusively by AcceptListPatcher, NOT by DataSourceInjector.UpdateSe
       "readingType": "Temperature",
       "min": 20,
       "max": 45,
+      "decimals": 1,
       "isStale": false
     }
   ]
 }
 ```
 
-`min` and `max` are included only when configured (not null). `isStale` is `true` when LibreHardwareMonitor is unavailable.
+`min`, `max`, and `decimals` are included only when configured (not null). `isStale` is `true` when LibreHardwareMonitor is unavailable. Derived sensors are computed inside PatchModule and are not sent by SensorService.
 
 ## Building from Source
 
