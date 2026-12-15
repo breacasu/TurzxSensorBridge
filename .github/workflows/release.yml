@@ -17,12 +17,6 @@ jobs:
       - name: Checkout TurzxSensorBridge
         uses: actions/checkout@v4
 
-      - name: Checkout TurzxPatcher
-        uses: actions/checkout@v4
-        with:
-          repository: breacasu/TurzxPatcher
-          path: TurzxPatcher
-
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -44,17 +38,20 @@ jobs:
           Write-Host "Version: $version"
 
       - name: Build and compile installer
+        shell: pwsh
         run: |
-          powershell -ExecutionPolicy Bypass -File TurzxPatcher\installer\build.ps1 -SensorBridgeRepo "."
+          powershell -ExecutionPolicy Bypass -File installer\build.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify installer output
         shell: pwsh
         run: |
-          $installer = Get-ChildItem TurzxPatcher\installer\output\*.exe | Select-Object -First 1
-          if (-not $installer) {
-            Write-Error "No installer .exe found in TurzxPatcher\installer\output\"
+          $expected = "installer\output\TurzxSensorBridgeSetup-${{ steps.version.outputs.version }}.exe"
+          if (-not (Test-Path $expected)) {
+            Write-Error "Expected installer not found: $expected (check AppVersion in installer\TurzxSensorBridge.iss)"
             exit 1
           }
+          $installer = Get-Item $expected
           Write-Host "Installer: $($installer.FullName) ($([Math]::Round($installer.Length/1MB, 2)) MB)"
 
       - name: Create GitHub Release
@@ -63,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = "${{ steps.version.outputs.version }}"
-          $installer = (Get-ChildItem TurzxPatcher\installer\output\*.exe | Select-Object -First 1).FullName
+          $artifact = "installer\output\TurzxSensorBridgeSetup-$version.exe"
 
           # Extract release notes from README.md Version History section
           $readme = Get-Content "README.md" -Raw
@@ -77,7 +74,7 @@ jobs:
 
           $releaseArgs = @(
             'release', 'create', "v$version",
-            $installer,
+            $artifact,
             '--title', "v$version",
             '--notes', $notes,
             '--verify-tag'

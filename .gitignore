@@ -8,3 +8,7 @@ pictures/
 
 ## Development docs (implementation plans, reverse engineering notes)
 docs/
+
+# Installer build outputs
+installer/build/
+installer/output/

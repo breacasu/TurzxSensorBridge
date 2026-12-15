@@ -169,6 +169,14 @@ cd TurzxSensorBridge
 dotnet build TurzxSensorBridge.sln -c Release
 ```
 
+To build the standalone installer (requires [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
+
+Output: `installer\output\TurzxSensorBridgeSetup-<version>.exe`. The installer requires an existing TurzxPatcher installation (detected via `Software\TurzxPatcher\InstallDir`), validates `TURZX.exe` and `TurzxPatcher.exe`, and stores the detected TURZX directory under `Software\TurzxSensorBridge\TurzxDir` for upgrades and uninstall cleanup.
+
 ### Deployment
 
 Copy built files into `patches\` subfolder inside your TURZX installation directory:
@@ -201,6 +209,9 @@ TurzxSensorBridge/
 ├── tests/
 │   ├── LibreHwTest/           # Standalone tool to list all LibreHardwareMonitor sensors
 │   └── HwInfoTest/            # Standalone tool to list HWiNFO Shared Memory sensors (legacy)
+├── installer/
+│   ├── TurzxSensorBridge.iss  # Inno Setup script (standalone TurzxSensorBridge installer)
+│   └── build.ps1              # Build + stage + compile pipeline
 ├── shared/
 │   └── ITurzxPatch.cs         # Shared plugin interface (must be byte-identical in TurzxPatcher repo)
 ├── docs/                      # Internal technical documents

@@ -35,7 +35,17 @@ Since the TurzxPatcher development had gone smoothly and decompilation provided 
 
 ### Option A: Installer (recommended)
 
-Download `TurzxPatcherSetup-*.exe` from the [releases page](https://github.com/breacasu/TurzxSensorBridge/releases). The installer installs TurzxPatcher + TurzxSensorBridge together.
+1. Install [TurzxPatcher](https://github.com/breacasu/TurzxPatcher/releases) first using `TurzxPatcherSetup-*.exe`.
+2. Download `TurzxSensorBridgeSetup-*.exe` from the [TurzxSensorBridge releases page](https://github.com/breacasu/TurzxSensorBridge/releases) and run it.
+
+The TurzxSensorBridge installer:
+
+- Auto-detects the existing TurzxPatcher/TURZX installation directory (or lets you browse for it)
+- Validates that both `TURZX.exe` and `TurzxPatcher.exe` are present; if TurzxPatcher is missing, install it first
+- Copies `PatchModule.dll`, `SensorService\`, and `SensorConfig\` into the appropriate locations
+- Optionally creates a Start Menu shortcut for SensorConfig and launches it after installation
+
+If you previously installed the old combined installer (`TurzxPatcher + TurzxSensorBridge`), uninstall it first before installing the separate TurzxPatcher and TurzxSensorBridge installers.
 
 ### Option B: Manual
 
@@ -84,7 +94,12 @@ With min/max, e.g. water temperature 20–42°C at a current value of 28°C:
 
 ## Version History
 
-### v2.5.0 (current)
+### v2.5.1 (current)
+- Standalone TurzxSensorBridge installer (`TurzxSensorBridgeSetup-*.exe`) released separately from TurzxPatcher
+- Installer requires an existing TurzxPatcher installation, auto-detects its TURZX directory, and validates `TURZX.exe` and `TurzxPatcher.exe`
+- Uninstaller removes only TurzxSensorBridge components (`PatchModule.dll`, `SensorService`, `SensorConfig`)
+
+### v2.5.0
 - **Localized clock sensors**: Configurable `Locale Time`, `Locale Day`, and `Locale Date` sensors (culture and formats in SensorConfig, live-reloaded via `localization.json`)
 - **Derived sensors**: `Loop Delta T`, `CPU Delta Water`, `GPU Delta Water`, and `Captured Power` (sum of available CPU, GPU, and D5 Next pump/fan power readings)
 - **Per-sensor decimal places**: Optional `Decimals` field controls value formatting (e.g. one decimal for water temperature)
