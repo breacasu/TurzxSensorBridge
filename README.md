@@ -98,6 +98,7 @@ With min/max, e.g. water temperature 20–42°C at a current value of 28°C:
 - Standalone TurzxSensorBridge installer (`TurzxSensorBridgeSetup-*.exe`) released separately from TurzxPatcher
 - Installer requires an existing TurzxPatcher installation, auto-detects its TURZX directory, and validates `TURZX.exe` and `TurzxPatcher.exe`
 - Uninstaller removes only TurzxSensorBridge components (`PatchModule.dll`, `SensorService`, `SensorConfig`)
+- Fixed SensorService and SensorConfig icon transparency (no more white corners)
 
 ### v2.5.0
 - **Localized clock sensors**: Configurable `Locale Time`, `Locale Day`, and `Locale Date` sensors (culture and formats in SensorConfig, live-reloaded via `localization.json`)

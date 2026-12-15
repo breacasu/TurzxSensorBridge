@@ -40,6 +40,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 WizardStyle=modern
 DisableProgramGroupPage=no
+ChangesAssociations=yes
+SetupIconFile=..\src\SensorService\icon.ico
 UninstallDisplayIcon={app}\SensorConfig\SensorConfig.exe
 
 [Languages]
