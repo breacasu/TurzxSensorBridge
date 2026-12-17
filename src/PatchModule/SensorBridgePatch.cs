@@ -341,6 +341,24 @@ namespace PatchModule
                     Decimals = 0
                 });
             }
+
+            // Wall Power fallback: the Shelly provider sends "Wall Power" when
+            // configured and reachable. Without it, reuse the captured power
+            // sum so the SYSTEM/WALL row keeps showing a live value.
+            if (anyConsumer && FindSensor(sensors, "Wall Power") == null)
+            {
+                sensors.Add(new SensorEntry
+                {
+                    Alias = "Wall Power",
+                    LabelOrig = "Wall Power",
+                    DeviceName = "TurzxSensorBridge",
+                    Value = captured,
+                    Unit = "W",
+                    Min = 0,
+                    Max = 500,
+                    Decimals = 0
+                });
+            }
         }
 
         private static SensorEntry? FindSensor(List<SensorEntry> sensors, string alias)

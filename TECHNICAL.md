@@ -50,9 +50,9 @@ TurzxSensorBridge has a hard runtime dependency on [TurzxPatcher](https://github
 
 ### 3. SensorService (Background Service)
 - **Location:** `src/SensorService/`
-- **Purpose:** Reads sensors via `LibreHwAccess` and pushes matched, configured sensors as JSON over a named pipe once per second.
+- **Purpose:** Reads sensors via `LibreHwAccess` plus the optional Shelly Plug S Gen3 provider (`shared/ShellyProvider.cs`) and pushes matched, configured sensors as JSON over a named pipe once per second.
 - **Pipe Name:** `TurzxSensorBridge` (unidirectional, `PipeDirection.Out`)
-- **Config file:** `%APPDATA%\TurzxSensorBridge\selected_sensors.json`
+- **Config files:** `%APPDATA%\TurzxSensorBridge\selected_sensors.json`, `%APPDATA%\TurzxSensorBridge\shelly.json` (live-watched), and `localization.json`
 - Optional per-sensor `decimals` values are forwarded in the pipe JSON for formatting.
 
 ### 4. PatchModule (TURZX Plugin)
@@ -65,7 +65,7 @@ TurzxSensorBridge has a hard runtime dependency on [TurzxPatcher](https://github
   - `AcceptListPatcher` - patches each widget's (`GraphItem`) hardcoded `AcceptDataList` whitelist, directly fixes up `DataSourceBox.Items`, restores `DisplayName` after TURZX's translation lookup wipes it, pushes live values into each rendered widget's `m_data.Value` every 500ms, and computes `m_data.Rate` from configured min/max.
   - `PipeClient` - connects to `SensorService` and receives the pushed JSON sensor data.
   - `SensorBridgePatch.InitializeLocalization()` / `OnLocaleTick()` - loads `%APPDATA%\TurzxSensorBridge\localization.json` (watched live via `FileSystemWatcher`), waits until TURZX has an active monitor, then injects the virtual text sensors `Locale Time`, `Locale Day`, and `Locale Date` (`Sensor_Locale_Time`, `Sensor_Locale_Day`, `Sensor_Locale_Date`) and pushes their current strings every 500 ms.
-  - `SensorBridgePatch.AppendDerivedSensors()` - derives additional sensors locally from each received sensor snapshot: `Loop Delta T` (Mo-Ra Inlet/Outlet, fallback Highflow Water Temp minus D5 Next Water Temp), `CPU Delta Water` (CPU Temp minus water temperature, 0-45 K), `GPU Delta Water` (GPU Hotspot minus water temperature, 0-35 K), and `Captured Power` (sum of `5950X Package W`, `GPU Package W`, `D5 Next Pump Power`, and `D5 Next Fan Power`, 0-500 W).
+  - `SensorBridgePatch.AppendDerivedSensors()` - derives additional sensors locally from each received sensor snapshot: `Loop Delta T` (Mo-Ra Inlet/Outlet, fallback Highflow Water Temp minus D5 Next Water Temp), `CPU Delta Water` (CPU Temp minus water temperature, 0-45 K), `GPU Delta Water` (GPU Hotspot minus water temperature, 0-35 K), and `Captured Power` (sum of `5950X Package W`, `GPU Package W`, `D5 Next Pump Power`, and `D5 Next Fan Power`, 0-500 W). It also adds a `Wall Power` fallback equal to `Captured Power` when the pipe snapshot contains no Shelly `Wall Power` reading.
 
 ### 5. SensorConfig (WPF Configuration UI)
 - **Location:** `src/SensorConfig/`
@@ -131,6 +131,16 @@ Rate is set exclusively by AcceptListPatcher, NOT by DataSourceInjector.UpdateSe
 - `culture`: .NET culture name (default `de-DE`); `System` uses the current culture.
 - `timeFormat`, `dayFormat`, `dateFormat`: .NET date/time format strings. `ddd` gives short day names (`Mo`, `Di`, ...), `dddd` long names (`Montag`, ...).
 - The file is reloaded automatically while TURZX is running.
+
+`%APPDATA%\TurzxSensorBridge\shelly.json`:
+```json
+{
+  "enabled": true,
+  "host": "10.0.0.31"
+}
+```
+- `enabled`: Enables the Shelly Plug S Gen3 provider in SensorService and SensorConfig.
+- `host`: Local IP, hostname, or URL (scheme optional; defaults to `http://`). SensorService requests `/rpc/Switch.GetStatus?id=0` with a 700 ms timeout and reads `apower` as `Wall Power` (W, device `Shelly Plug S Gen3`). The provider is keyed by alias `Wall Power`. SensorPollingLoop emits the Shelly reading under the canonical `Wall Power` alias even when no selected-sensor mapping exists (defaults 0-500 W, 1 decimal); SensorConfig's Save action adds that mapping automatically. Failures fall back to the derived `Captured Power` value in PatchModule.
 
 ## IPC Protocol (Named Pipe)
 

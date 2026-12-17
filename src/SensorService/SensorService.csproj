@@ -13,11 +13,20 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <Version>2.5.1</Version>
+    <Version>2.6.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LibreHwAccess\LibreHwAccess.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\shared\ShellyConfig.cs" Link="ShellyConfig.cs" />
+    <Compile Include="..\..\shared\ShellyProvider.cs" Link="ShellyProvider.cs" />
   </ItemGroup>
 
 </Project>

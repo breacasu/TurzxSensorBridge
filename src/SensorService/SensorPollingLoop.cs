@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LibreHwAccess;
+using TurzxSensorBridge.Shared;
 
 namespace SensorService
 {
@@ -24,30 +25,65 @@ namespace SensorService
         // making this the most broadly compatible approach for users
         // regardless of which monitoring tool (or none) they otherwise use.
         private readonly LibreHwReader _reader = new();
+        private readonly ShellyProvider _shellyProvider = new();
+        private readonly object _shellyLock = new();
+        private readonly string _shellyConfigPath;
         private string _configPath;
         private List<SelectedSensorEntry> _selectedSensors = new();
         private FileSystemWatcher? _watcher;
+        private FileSystemWatcher? _shellyWatcher;
+        private ShellyConfig _shellyConfig = new();
+        private string _lastShellyError = string.Empty;
 
         public SensorPollingLoop(string configPath)
         {
             _configPath = configPath;
+            _shellyConfigPath = Path.Combine(Path.GetDirectoryName(configPath) ?? ".", "shelly.json");
         }
 
         public void Start()
         {
             LoadConfig();
+            LoadShellyConfig();
             SetupFileWatcher();
+            SetupShellyWatcher();
         }
 
         public string BuildCurrentSensorJson()
         {
-            if (!_reader.IsAvailable())
+            bool lhmAvailable = _reader.IsAvailable();
+            var allSensors = new List<LibreSensorReading>();
+            if (lhmAvailable)
+            {
+                allSensors.AddRange(_reader.ReadAllSensors());
+            }
+
+            ShellyConfig shellyConfig;
+            lock (_shellyLock)
+            {
+                shellyConfig = _shellyConfig.Clone();
+            }
+
+            List<LibreSensorReading>? shellySensors = null;
+            if (shellyConfig.Enabled && !string.IsNullOrWhiteSpace(shellyConfig.Host))
+            {
+                shellySensors = _shellyProvider.ReadSensors(shellyConfig);
+                if (shellySensors.Count > 0)
+                    allSensors.AddRange(shellySensors);
+                LogShellyError(_shellyProvider.LastError);
+            }
+            else
+            {
+                LogShellyError(string.Empty);
+            }
+
+            if (!lhmAvailable && allSensors.Count == 0)
             {
                 return BuildEmptyJson(isStale: true);
             }
 
-            var allSensors = _reader.ReadAllSensors();
             var entries = new List<string>();
+            bool shellyWallPowerMapped = false;
 
             foreach (var selected in _selectedSensors)
             {
@@ -65,21 +101,60 @@ namespace SensorService
                 if (match == null)
                     continue;
 
-                entries.Add($"{{\"alias\":\"{EscapeJson(selected.Alias)}\"," +
-                    $"\"labelOrig\":\"{EscapeJson(match.LabelOrig)}\"," +
-                    $"\"labelUser\":\"{EscapeJson(match.LabelUser)}\"," +
-                    $"\"deviceName\":\"{EscapeJson(match.DeviceName)}\"," +
-                    $"\"value\":{match.Value.ToString(CultureInfo.InvariantCulture)}," +
-                    $"\"unit\":\"{EscapeJson(match.Unit)}\"," +
-                    $"\"readingType\":\"{match.ReadingType}\"," +
-                    (selected.Min.HasValue ? $"\"min\":{selected.Min.Value.ToString(CultureInfo.InvariantCulture)}," : "") +
-                    (selected.Max.HasValue ? $"\"max\":{selected.Max.Value.ToString(CultureInfo.InvariantCulture)}," : "") +
-                    (selected.Decimals.HasValue ? $"\"decimals\":{selected.Decimals.Value}," : "") +
-                    $"\"isStale\":false}}");
+                if (IsShellyWallPower(match))
+                    shellyWallPowerMapped = true;
+
+                entries.Add(BuildSensorEntryJson(selected, match));
+            }
+
+            // The primary Shelly feature should work as soon as the provider
+            // is enabled with a host, without requiring the user to also add
+            // a mapping manually. If no selected mapping covers Wall Power,
+            // expose the Shelly reading under the canonical "Wall Power"
+            // alias; an explicit mapping still overrides min/max/decimals.
+            if (!shellyWallPowerMapped && shellySensors != null)
+            {
+                var wallPower = shellySensors.FirstOrDefault(IsShellyWallPower);
+                if (wallPower != null)
+                {
+                    var defaultMapping = new SelectedSensorEntry
+                    {
+                        Alias = ShellyProvider.WallPowerLabel,
+                        LabelOrig = ShellyProvider.WallPowerLabel,
+                        DeviceName = ShellyProvider.DeviceName,
+                        ReadingType = ShellyProvider.WallPowerReadingType,
+                        Min = 0,
+                        Max = 500,
+                        Decimals = 1
+                    };
+                    entries.Add(BuildSensorEntryJson(defaultMapping, wallPower));
+                }
             }
 
             string timestamp = DateTime.UtcNow.ToString("O");
             return $"{{\"timestamp\":\"{timestamp}\",\"sensors\":[{string.Join(",", entries)}]}}";
+        }
+
+        private static bool IsShellyWallPower(LibreSensorReading sensor)
+        {
+            return sensor.DeviceName == ShellyProvider.DeviceName &&
+                   sensor.LabelOrig == ShellyProvider.WallPowerLabel &&
+                   sensor.ReadingType == ShellyProvider.WallPowerReadingType;
+        }
+
+        private static string BuildSensorEntryJson(SelectedSensorEntry selected, LibreSensorReading match)
+        {
+            return $"{{\"alias\":\"{EscapeJson(selected.Alias)}\"," +
+                $"\"labelOrig\":\"{EscapeJson(match.LabelOrig)}\"," +
+                $"\"labelUser\":\"{EscapeJson(match.LabelUser)}\"," +
+                $"\"deviceName\":\"{EscapeJson(match.DeviceName)}\"," +
+                $"\"value\":{match.Value.ToString(CultureInfo.InvariantCulture)}," +
+                $"\"unit\":\"{EscapeJson(match.Unit)}\"," +
+                $"\"readingType\":\"{match.ReadingType}\"," +
+                (selected.Min.HasValue ? $"\"min\":{selected.Min.Value.ToString(CultureInfo.InvariantCulture)}," : "") +
+                (selected.Max.HasValue ? $"\"max\":{selected.Max.Value.ToString(CultureInfo.InvariantCulture)}," : "") +
+                (selected.Decimals.HasValue ? $"\"decimals\":{selected.Decimals.Value}," : "") +
+                $"\"isStale\":false}}";
         }
 
         private string BuildEmptyJson(bool isStale)
@@ -123,6 +198,64 @@ namespace SensorService
                 LoadConfig();
             };
             _watcher.EnableRaisingEvents = true;
+        }
+
+        private void SetupShellyWatcher()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(_shellyConfigPath) ?? ".";
+                _shellyWatcher = new FileSystemWatcher(dir, "shelly.json")
+                {
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size
+                };
+                FileSystemEventHandler handler = (s, e) =>
+                {
+                    Thread.Sleep(150);
+                    LoadShellyConfig();
+                };
+                _shellyWatcher.Changed += handler;
+                _shellyWatcher.Created += handler;
+                _shellyWatcher.EnableRaisingEvents = true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Shelly config watcher error: {ex.Message}");
+            }
+        }
+
+        private void LoadShellyConfig()
+        {
+            try
+            {
+                var loaded = ShellyConfig.Load(_shellyConfigPath);
+                lock (_shellyLock)
+                {
+                    _shellyConfig = loaded;
+                }
+                if (loaded.Enabled && !string.IsNullOrWhiteSpace(loaded.Host))
+                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Shelly provider enabled: {loaded.Host}");
+                else
+                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Shelly provider disabled");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Error reading Shelly config: {ex.Message}");
+            }
+        }
+
+        private void LogShellyError(string error)
+        {
+            if (string.Equals(_lastShellyError, error, StringComparison.Ordinal))
+                return;
+            if (string.IsNullOrEmpty(error) && string.IsNullOrEmpty(_lastShellyError))
+                return;
+
+            _lastShellyError = error;
+            if (string.IsNullOrEmpty(error))
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Shelly connection OK");
+            else
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Shelly error: {error}");
         }
 
         private static List<SelectedSensorEntry> ParseConfig(string json)

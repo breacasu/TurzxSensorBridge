@@ -7,7 +7,7 @@
         xmlns:lha="clr-namespace:LibreHwAccess;assembly=LibreHwAccess"
         xmlns:models="clr-namespace:SensorConfig.Models"
         mc:Ignorable="d"
-        Title="TurzxSensorBridge - Sensor Configuration" Height="760" Width="950"
+        Title="TurzxSensorBridge - Sensor Configuration" Height="850" Width="950"
         WindowStartupLocation="CenterScreen">
     <Window.InputBindings>
         <KeyBinding Key="Enter" Command="{Binding AddMappingCommand}"/>
@@ -15,6 +15,7 @@
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -163,8 +164,27 @@
             </StackPanel>
         </GroupBox>
 
+        <!-- Wall Power provider (Shelly Plug S Gen3) -->
+        <GroupBox Grid.Row="2" Header="Wall Power (Shelly Plug S Gen3)" Margin="0,10,0,0" Padding="6">
+            <StackPanel>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="Enabled" IsChecked="{Binding ShellyEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="Host / IP:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBox Width="220" Padding="2"
+                             Text="{Binding ShellyHost, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Local Shelly address, e.g. 10.0.0.31 or http://shellyplugsg3-xxxxxx.local"/>
+                </WrapPanel>
+                <TextBlock Margin="0,6,0,0" Foreground="DarkSlateGray">
+                    <Run Text="Status:" FontWeight="SemiBold"/>
+                    <Run Text="{Binding ShellyStatus, Mode=OneWay}"/>
+                </TextBlock>
+                <TextBlock Margin="0,2,0,0" Foreground="DarkSlateGray" TextWrapping="Wrap"
+                           Text="Enable the provider, enter the local Shelly address and add the detected 'Wall Power' sensor to the active mappings."/>
+            </StackPanel>
+        </GroupBox>
+
         <!-- Bottom status -->
-        <StatusBar Grid.Row="2" Margin="0,10,0,0">
+        <StatusBar Grid.Row="3" Margin="0,10,0,0">
             <TextBlock Text="{Binding StatusMessage}"/>
         </StatusBar>
     </Grid>

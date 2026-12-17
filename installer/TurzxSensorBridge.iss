@@ -23,7 +23,7 @@
 
 [Setup]
 AppName=TurzxSensorBridge
-AppVersion=2.5.1
+AppVersion=2.6.0
 AppPublisher=breacasu
 AppPublisherURL=https://github.com/breacasu
 AppSupportURL=https://github.com/breacasu/TurzxSensorBridge/issues

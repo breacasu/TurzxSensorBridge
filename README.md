@@ -20,6 +20,7 @@ Since the TurzxPatcher development had gone smoothly and decompilation provided 
 - **Configurable localization**: Virtual time, day, and date sensors (`Locale Time`, `Locale Day`, `Locale Date`) with configurable culture and formats, configured in SensorConfig (`localization.json`) and applied live
 - **Optional decimal places per sensor**: Per-sensor `Decimals` setting for compact values (e.g. one decimal for water temperature)
 - **Derived sensors**: `Loop Delta T`, `CPU Delta Water`, `GPU Delta Water`, and `Captured Power` (sum of available CPU, GPU, and D5 Next pump/fan power readings)
+- **Shelly Plug S Gen3 wall power**: optional local Shelly provider exposes `Wall Power` in watts; if no Shelly reading is available, PatchModule falls back to `Captured Power`
 - **Units in TURZX style**: ° (temperature), R (RPM), W (power), V (voltage), % (load), L/h (flow)
 - **Automatic start and stop**: SensorService starts with TURZX and is terminated when TURZX exits
 
@@ -66,6 +67,12 @@ If you previously installed the old combined installer (`TurzxPatcher + TurzxSen
 6. **Save Configuration**: Saves to `%APPDATA%\TurzxSensorBridge\selected_sensors.json`.
 7. Launch TURZX via TurzxPatcher — the sensors appear in the theme editor under "Data Source".
 
+### Wall power from Shelly Plug S Gen3
+
+- In SensorConfig, enable the **Wall Power (Shelly Plug S Gen3)** provider and enter the local host or IP address (for example `10.0.0.31` or `http://shellyplugsg3-xxxxxx.local`). The address is stored in `%APPDATA%\TurzxSensorBridge\shelly.json` and reloaded live.
+- Click **Save Configuration**; the `Wall Power` mapping (unit `W`, device `Shelly Plug S Gen3`, defaults min `0`, max `500`, decimals `1`) is added automatically if it is missing. You can also click **Refresh** and add it manually; adjust min/max/decimals as needed.
+- SensorService polls `http://<host>/rpc/Switch.GetStatus?id=0` and reads `apower`. The provider exposes `Wall Power` automatically even without a selected-sensor mapping. If the Shelly is disabled or unreachable, TurzxSensorBridge automatically provides a derived `Wall Power` fallback equal to `Captured Power`, so the theme row keeps working.
+
 ### Localization and decimal places
 
 - **Localization** section in SensorConfig: choose culture (default `de-DE`), time format, day format (`ddd` short / `dddd` long), and date format for the virtual `Locale Time`, `Locale Day`, and `Locale Date` sensors. Settings are written to `%APPDATA%\TurzxSensorBridge\localization.json` and picked up live by PatchModule.
@@ -94,7 +101,13 @@ With min/max, e.g. water temperature 20–42°C at a current value of 28°C:
 
 ## Version History
 
-### v2.5.1 (current)
+### v2.6.0 (current)
+- **Shelly Plug S Gen3 provider**: optional local HTTP provider exposes `Wall Power` (`apower` from `Switch.GetStatus?id=0`) in SensorConfig and SensorService (`shelly.json`, live reload)
+- **Automatic Wall Power mapping**: enabling the provider and saving adds the `Wall Power` mapping automatically; SensorService also emits `Wall Power` without a selected-sensor mapping
+- **Wall power fallback**: PatchModule derives `Wall Power` from `Captured Power` when no Shelly reading is available
+- **Theme support**: the `SYSTEM/WALL` power row can bind `Sensor_Wall_Power` (label in the supplied custom theme)
+
+### v2.5.1
 - Standalone TurzxSensorBridge installer (`TurzxSensorBridgeSetup-*.exe`) released separately from TurzxPatcher
 - Installer requires an existing TurzxPatcher installation, auto-detects its TURZX directory, and validates `TURZX.exe` and `TurzxPatcher.exe`
 - Uninstaller removes only TurzxSensorBridge components (`PatchModule.dll`, `SensorService`, `SensorConfig`)

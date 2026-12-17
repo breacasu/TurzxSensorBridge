@@ -1,16 +1,21 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Input;
 using LibreHwAccess;
 using SensorConfig.Models;
+using TurzxSensorBridge.Shared;
 
 namespace SensorConfig.ViewModels
 {
     public class MainWindowViewModel : INotifyPropertyChanged
     {
         private readonly LibreHwReader _reader = new();
+        private readonly ShellyProvider _shellyProvider = new();
+        private ShellyConfig _shellyConfig = new();
+        private string _shellyStatus = "Disabled";
         private ObservableCollection<LibreSensorReading> _availableSensors = new();
         private ObservableCollection<SelectedSensorModel> _selectedSensors = new();
         private LibreSensorReading? _selectedAvailableSensor;
@@ -27,7 +32,7 @@ namespace SensorConfig.ViewModels
         public MainWindowViewModel()
         {
             RefreshCommand = new RelayCommand(Refresh);
-            SaveCommand = new RelayCommand(Save, () => SelectedSensors.Count > 0);
+            SaveCommand = new RelayCommand(Save);
             AddMappingCommand = new RelayCommand(AddMapping, () => SelectedAvailableSensor != null && !string.IsNullOrWhiteSpace(AliasInput));
             RemoveMappingCommand = new RelayCommand(RemoveMapping, () => SelectedMapping != null);
 
@@ -38,6 +43,7 @@ namespace SensorConfig.ViewModels
 
             LoadConfig();
             LoadLocalization();
+            LoadShelly();
             Refresh();
             StartAutoRefresh();
         }
@@ -81,6 +87,35 @@ namespace SensorConfig.ViewModels
         {
             get => _localizationPreview;
             set { _localizationPreview = value; OnPropertyChanged(); }
+        }
+
+        public bool ShellyEnabled
+        {
+            get => _shellyConfig.Enabled;
+            set
+            {
+                if (_shellyConfig.Enabled == value) return;
+                _shellyConfig.Enabled = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public string ShellyHost
+        {
+            get => _shellyConfig.Host;
+            set
+            {
+                string host = value ?? string.Empty;
+                if (_shellyConfig.Host == host) return;
+                _shellyConfig.Host = host;
+                OnPropertyChanged();
+            }
+        }
+
+        public string ShellyStatus
+        {
+            get => _shellyStatus;
+            set { _shellyStatus = value; OnPropertyChanged(); }
         }
 
         public ObservableCollection<LibreSensorReading> AvailableSensors
@@ -189,12 +224,12 @@ namespace SensorConfig.ViewModels
 
         private async void Refresh()
         {
+            ShellyConfig shellySnapshot = _shellyConfig.Clone();
             await System.Threading.Tasks.Task.Run(() =>
             {
                 try
                 {
-                    IsAvailable = _reader.IsAvailable();
-                    FullRefreshAvailableSensors();
+                    FullRefreshAvailableSensors(shellySnapshot);
                 }
                 catch (Exception ex)
                 {
@@ -203,27 +238,55 @@ namespace SensorConfig.ViewModels
             });
         }
 
-        private void FullRefreshAvailableSensors()
+        private System.Collections.Generic.List<LibreSensorReading> ReadAllSensorsCombined(
+            ShellyConfig shellyConfig, out bool lhmAvailable, out string shellyStatus)
+        {
+            var sensors = new System.Collections.Generic.List<LibreSensorReading>();
+            lhmAvailable = _reader.IsAvailable();
+            if (lhmAvailable)
+                sensors.AddRange(_reader.ReadAllSensors());
+
+            shellyStatus = "Disabled";
+            if (shellyConfig.Enabled && !string.IsNullOrWhiteSpace(shellyConfig.Host))
+            {
+                var shellySensors = _shellyProvider.ReadSensors(shellyConfig);
+                if (shellySensors.Count > 0)
+                {
+                    sensors.AddRange(shellySensors);
+                    var power = shellySensors[0];
+                    shellyStatus = $"{power.Value.ToString("F1", CultureInfo.InvariantCulture)} {power.Unit} ({ShellyProvider.DeviceName})";
+                }
+                else
+                {
+                    shellyStatus = string.IsNullOrWhiteSpace(_shellyProvider.LastError)
+                        ? "No reading"
+                        : "Error: " + _shellyProvider.LastError;
+                }
+            }
+            else if (shellyConfig.Enabled)
+            {
+                shellyStatus = "Host / IP required";
+            }
+
+            return sensors;
+        }
+
+        private void FullRefreshAvailableSensors(ShellyConfig shellyConfig)
         {
             try
             {
-                if (!_reader.IsAvailable())
-                {
-                    IsAvailable = false;
-                    App.Current?.Dispatcher.Invoke(() =>
-                    {
-                        AvailableSensors = new ObservableCollection<LibreSensorReading>();
-                        StatusMessage = "LibreHardwareMonitor not available (run as Admin?)";
-                    });
-                    return;
-                }
-
-                IsAvailable = true;
-                var sensors = _reader.ReadAllSensors();
+                var sensors = ReadAllSensorsCombined(shellyConfig, out bool lhmAvailable, out string shellyStatus);
+                IsAvailable = lhmAvailable;
                 App.Current?.Dispatcher.Invoke(() =>
                 {
                     AvailableSensors = new ObservableCollection<LibreSensorReading>(sensors);
-                    StatusMessage = $"{sensors.Count} sensor(s) found";
+                    ShellyStatus = shellyStatus;
+                    if (lhmAvailable)
+                        StatusMessage = $"{sensors.Count} sensor(s) found";
+                    else if (sensors.Count > 0)
+                        StatusMessage = $"{sensors.Count} Shelly sensor(s) found (LibreHardwareMonitor unavailable)";
+                    else
+                        StatusMessage = "LibreHardwareMonitor not available (run as Admin?)";
                     UpdateSelectedSensorLiveValues(sensors);
                 });
             }
@@ -236,17 +299,16 @@ namespace SensorConfig.ViewModels
         {
             try
             {
-                if (!_reader.IsAvailable())
-                {
-                    IsAvailable = false;
-                    return;
-                }
-
-                IsAvailable = true;
-                var sensors = _reader.ReadAllSensors();
+                ShellyConfig shellySnapshot = _shellyConfig.Clone();
+                var sensors = ReadAllSensorsCombined(shellySnapshot, out bool lhmAvailable, out string shellyStatus);
+                IsAvailable = lhmAvailable;
                 App.Current?.Dispatcher.Invoke(() =>
                 {
-                    StatusMessage = $"{sensors.Count} sensor(s) found";
+                    ShellyStatus = shellyStatus;
+                    if (lhmAvailable)
+                        StatusMessage = $"{sensors.Count} sensor(s) found";
+                    else if (sensors.Count > 0)
+                        StatusMessage = $"{sensors.Count} Shelly sensor(s) found (LibreHardwareMonitor unavailable)";
                     UpdateSelectedSensorLiveValues(sensors);
                 });
             }
@@ -313,6 +375,14 @@ namespace SensorConfig.ViewModels
                 Unit = SelectedAvailableSensor.Unit,
             };
 
+            if (SelectedAvailableSensor.DeviceName == ShellyProvider.DeviceName &&
+                SelectedAvailableSensor.LabelOrig == ShellyProvider.WallPowerLabel)
+            {
+                model.Min = 0;
+                model.Max = 500;
+                model.Decimals = 1;
+            }
+
             SelectedSensors.Add(model);
             AliasInput = string.Empty;
             StatusMessage = $"Added '{alias}'";
@@ -342,6 +412,13 @@ namespace SensorConfig.ViewModels
             UpdateLocalizationPreview();
         }
 
+        private void LoadShelly()
+        {
+            _shellyConfig = ShellyConfig.Load(ShellyConfig.DefaultConfigPath);
+            OnPropertyChanged(nameof(ShellyEnabled));
+            OnPropertyChanged(nameof(ShellyHost));
+        }
+
         private void UpdateLocalizationPreview()
         {
             LocalizationPreview = _localization.GetPreview();
@@ -351,11 +428,37 @@ namespace SensorConfig.ViewModels
         {
             try
             {
+                // Enabling the Shelly provider is enough to use Wall Power.
+                // Make the mapping visible in the editor as well unless the
+                // user already configured a Shelly wall power mapping.
+                bool hasShellyMapping = SelectedSensors.Any(s =>
+                    s.DeviceName == ShellyProvider.DeviceName &&
+                    s.LabelOrig == ShellyProvider.WallPowerLabel &&
+                    (string.IsNullOrEmpty(s.ReadingType) || s.ReadingType == ShellyProvider.WallPowerReadingType));
+                if (_shellyConfig.Enabled &&
+                    !string.IsNullOrWhiteSpace(_shellyConfig.Host) &&
+                    !hasShellyMapping)
+                {
+                    SelectedSensors.Add(new SelectedSensorModel
+                    {
+                        Alias = ShellyProvider.WallPowerLabel,
+                        LabelOrig = ShellyProvider.WallPowerLabel,
+                        DeviceName = ShellyProvider.DeviceName,
+                        ReadingType = ShellyProvider.WallPowerReadingType,
+                        Unit = "W",
+                        Min = 0,
+                        Max = 500,
+                        Decimals = 1
+                    });
+                }
+
                 string path = SensorMappingConfig.DefaultConfigPath;
                 SensorMappingConfig.Save(SelectedSensors, path);
                 string locPath = LocalizationSettings.DefaultConfigPath;
                 _localization.Save(locPath);
-                StatusMessage = $"Saved {SelectedSensors.Count} mapping(s) to {path} and localization to {locPath}";
+                string shellyPath = ShellyConfig.DefaultConfigPath;
+                _shellyConfig.Save(shellyPath);
+                StatusMessage = $"Saved {SelectedSensors.Count} mapping(s) to {path}, localization and Shelly config";
             }
             catch (Exception ex)
             {
@@ -367,6 +470,7 @@ namespace SensorConfig.ViewModels
         {
             _refreshTimer?.Stop();
             _refreshTimer?.Dispose();
+            _shellyProvider.Dispose();
             _reader.Dispose();
         }
 
