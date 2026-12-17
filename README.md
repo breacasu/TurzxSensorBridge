@@ -10,6 +10,17 @@ A `HWiNFO.dll` was sitting in the TURZX directory — suggesting that all values
 
 Since the TurzxPatcher development had gone smoothly and decompilation provided deep insight into TURZX's data model, TurzxSensorBridge was born: it injects custom sensors directly into TURZX's internal data model — as if they had always been there.
 
+## Screenshots
+
+<table>
+<tr>
+<td><img src="assets/screenshots/sensorconfig.png" alt="TurzxSensorBridge SensorConfig window with sensor mappings, localization settings and Shelly Plug S Gen3 wall power status" width="640"></td>
+<td><img src="assets/screenshots/custom-loop-theme.jpg" alt="Example custom-loop TURZX vertical theme with water temperature, flow, pump and SYSTEM/WALL power row" width="220"></td>
+</tr>
+</table>
+
+*Left: SensorConfig with sensor mappings, localization and the Shelly Plug S Gen3 provider. Right: example custom-loop TURZX theme using bridged sensors (`SYSTEM/WALL` bound to `Sensor_Wall_Power`; the theme is an example setup and is not included in this repository or release).*
+
 ## Features
 
 - **Custom sensors in the theme editor**: Aquacomputer (D5 Next, Quadro, highflow NEXT), motherboard fans, CPU/GPU sensors, and more — everything LibreHardwareMonitor reads becomes a data source
@@ -105,7 +116,8 @@ With min/max, e.g. water temperature 20–42°C at a current value of 28°C:
 - **Shelly Plug S Gen3 provider**: optional local HTTP provider exposes `Wall Power` (`apower` from `Switch.GetStatus?id=0`) in SensorConfig and SensorService (`shelly.json`, live reload)
 - **Automatic Wall Power mapping**: enabling the provider and saving adds the `Wall Power` mapping automatically; SensorService also emits `Wall Power` without a selected-sensor mapping
 - **Wall power fallback**: PatchModule derives `Wall Power` from `Captured Power` when no Shelly reading is available
-- **Theme support**: the `SYSTEM/WALL` power row can bind `Sensor_Wall_Power` (label in the supplied custom theme)
+- **Theme support**: a theme can bind its `SYSTEM/WALL` power row to `Sensor_Wall_Power`; the README shows an example custom-loop theme (not included in this repository or release)
+- **Documentation**: added SensorConfig and example custom-loop theme screenshots to the README and clarified that the example theme is not bundled with the release
 
 ### v2.5.1
 - Standalone TurzxSensorBridge installer (`TurzxSensorBridgeSetup-*.exe`) released separately from TurzxPatcher
